@@ -1,0 +1,185 @@
+'use strict';
+const $=s=>document.querySelector(s), names=['你','阿青','小蘭','阿墨'], winds=['東','南','西','北'];
+let state, epoch=0, selected=-1, soundOn=true, musicOn=true, audio, musicTimer, musicBeat=0, gamePaused=false;
+const tileName=t=>t<9?'一二三四五六七八九'[t]+'萬':t<18?'一二三四五六七八九'[t-9]+'筒':t<27?'一二三四五六七八九'[t-18]+'條':['東','南','西','北','中','發','白'][t-27];
+// Draw the suits as vectors so every device gets the same readable mahjong faces.
+const layouts={1:[[0,0]],2:[[0,-1],[0,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[1,-1],[-1,1],[1,1]],5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],6:[[-1,-1],[1,-1],[-1,0],[1,0],[-1,1],[1,1]],7:[[-1,-1],[0,-1],[1,-1],[0,0],[-1,1],[0,1],[1,1]],8:[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]],9:[[-1,-1],[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[1,1]]};
+function tileArt(t){
+ const open='<svg class="tile-art" viewBox="0 0 40 60" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">';
+ if(t<9){const number='一二三四五六七八九'[t];return open+`<text x="20" y="25" text-anchor="middle" class="tile-number">${number}</text><text x="20" y="49" text-anchor="middle" class="tile-wan">萬</text></svg>`}
+ if(t<18){let n=t-8,points=layouts[n],sx=n===1?0:n<4?10:11,sy=n===1?0:n<4?13:15,r=n===1?10:n<4?6.2:n>=7?4.3:5.2;let rings=points.map(([x,y],i)=>{let color=['#264c64','#a8362a','#1b6249'][(i+(n===1?1:0))%3];let cx=20+x*sx,cy=30+y*sy;return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="2.2"/><circle cx="${cx}" cy="${cy}" r="${r*.55}" fill="none" stroke="${color}" stroke-width="1.2"/><circle cx="${cx}" cy="${cy}" r="${Math.max(1,r*.18)}" fill="${color}"/>`}).join('');return open+rings+'</svg>'}
+ if(t<27){let n=t-17;if(n===1)return open+`<path d="M13 47 Q6 38 11 25 Q15 16 25 19 Q31 21 30 27 Q27 24 23 26 Q21 30 23 35 L30 45 L23 42 L19 49 Z" fill="#236f50" stroke="#194b3a" stroke-width="1.4"/><path d="M25 19 Q27 12 31 13 M28 20 Q32 15 34 17" fill="none" stroke="#a7332b" stroke-width="2"/><circle cx="25" cy="22" r="1.3" fill="#f0ce6e"/><path d="M11 31 Q6 28 7 23 M10 35 Q5 34 5 29" fill="none" stroke="#a7332b" stroke-width="2"/></svg>`;let points=layouts[n],sx=n<4?10:11,sy=n<4?13:15;let sticks=points.map(([x,y],i)=>{let cx=20+x*sx,cy=30+y*sy,color=i%3===1?'#a8362a':'#176d50';return `<g transform="translate(${cx} ${cy})"><rect x="-2.4" y="-6.5" width="4.8" height="13" rx="2.1" fill="${color}"/><path d="M-3 -2.5 H3 M-3 2.5 H3" stroke="#e5d3a8" stroke-width=".9"/><path d="M-3.3 -6 H3.3 M-3.3 6 H3.3" stroke="${color}" stroke-width="1.3" stroke-linecap="round"/></g>`}).join('');return open+sticks+'</svg>'}
+ if(t===33)return open+`<rect x="8" y="9" width="24" height="42" rx="1" fill="none" stroke="#27536a" stroke-width="3"/><rect x="11" y="12" width="18" height="36" fill="none" stroke="#27536a" stroke-width=".8"/></svg>`;
+ const text=tileName(t),color=t===31?'#a52f2b':t===32?'#176649':'#253c34';return open+`<text x="20" y="43" text-anchor="middle" class="tile-honor" fill="${color}">${text}</text></svg>`;
+}
+function tile(t,small=false,idx=null){const b=document.createElement(idx===null?'span':'button');b.className='tile '+(small?'small ':'')+(t<9||t===31?'red':t>=18&&t<27||t===32?'green':t>=9&&t<18?'blue':'');b.innerHTML=tileArt(t);if(idx!==null){b.setAttribute('aria-label',tileName(t)+(selected===idx?'，已選取':'，點兩次出牌'));if(idx===selected)b.classList.add('selected');b.onclick=()=>selectTile(idx)}return b}
+function tone(f,d=.1,type='sine',vol=.04,delay=0){if(!audio)return;let o=audio.createOscillator(),g=audio.createGain(),now=audio.currentTime+delay;o.type=type;o.frequency.setValueAtTime(f,now);g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(vol,now+.01);g.gain.exponentialRampToValueAtTime(.0001,now+d);o.connect(g).connect(audio.destination);o.start(now);o.stop(now+d+.02)}
+function fx(kind){if(!soundOn||!audio)return;if(kind==='tile'){tone(610,.08,'triangle',.07);tone(260,.1,'sine',.04,.025)}if(kind==='draw')tone(440,.06,'sine',.035);if(kind==='win')[523,659,784,1047].forEach((f,i)=>tone(f,.3,'triangle',.05,i*.11));if(kind==='claim'){tone(490,.1,'triangle',.05);tone(740,.2,'triangle',.05,.1)}}
+function initAudio(){if(!audio){try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}}if(audio.state==='suspended')audio.resume();startMusic()}
+function startMusic(){clearInterval(musicTimer);if(!audio||!musicOn)return;const melody=[392,0,494,587,659,587,494,0,440,0,523,659,587,523,440,0,392,0,494,587,784,659,587,494,440,523,494,440,392,0,0,0];function beat(){if(!musicOn)return;let i=musicBeat++%32;if(melody[i])tone(melody[i],.32,'sine',.012);if(i%4===0)tone([196,164.81,174.61,146.83][Math.floor(i/8)],.8,'sine',.014);if(i%8===2)tone([293.66,329.63,349.23,293.66][Math.floor(i/8)],.65,'triangle',.007)}beat();musicTimer=setInterval(beat,300)}
+function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function start(){epoch++;selected=-1;gamePaused=false;for(let p=1;p<=3;p++)names[p]=CHARACTERS[chosenCharacters[p-1]].name;state={lineup:chosenCharacters.slice(),wall:shuffle(Array.from({length:136},(_,i)=>i%34)),hands:[[],[],[],[]],melds:[[],[],[],[]],river:[],turn:0,phase:'turn',message:'你的回合，請選牌打出',pending:null,over:false,reactions:[null,...Array.from({length:3},()=>({mood:'idle',speech:'',token:0}))]};for(let j=0;j<16;j++)for(let p=0;p<4;p++)state.hands[p].push(state.wall.pop());state.hands[0].push(state.wall.pop());state.hands.forEach(h=>h.sort((a,b)=>a-b));$('#overlay').classList.add('hidden');render()}
+function canWin(hand,meldCount){if(hand.length!==17-3*meldCount)return false;let c=Array(34).fill(0);hand.forEach(t=>c[t]++);function sets(){let i=c.findIndex(x=>x>0);if(i<0)return true;if(c[i]>=3){c[i]-=3;if(sets())return true;c[i]+=3}if(i<27&&i%9<=6&&c[i+1]&&c[i+2]){c[i]--;c[i+1]--;c[i+2]--;if(sets())return true;c[i]++;c[i+1]++;c[i+2]++}return false}for(let i=0;i<34;i++){if(c[i]>=2){c[i]-=2;if(sets())return true;c[i]+=2}}return false}
+function chiOptions(h,t){if(t>=27)return [];let r=[];for(let s=t-2;s<=t;s++){if(s<0||s>=27||Math.floor(s/9)!==Math.floor(t/9)||s%9>6)continue;let group=[s,s+1,s+2],needs=group.filter(x=>x!==t);if(needs.every(x=>h.includes(x)))r.push(group)}return r}
+// Each kong is one meld. Replacement tiles come from the opposite end of the wall.
+function kongOptions(p){
+ if(!state.wall.length)return [];
+ let h=state.hands[p],options=[];
+ for(let t=0;t<34;t++)if(h.filter(x=>x===t).length===4)options.push({type:'concealed',t});
+ state.melds[p].forEach((g,i)=>{if(g.length===3&&g.every(t=>t===g[0])&&h.includes(g[0]))options.push({type:'added',t:g[0],index:i})});
+ return options;
+}
+function kongBack(){let b=document.createElement('span');b.className='tile small tile-back';b.setAttribute('aria-hidden','true');return b}
+function meldLabel(group,hidden=false){return hidden?'暗槓，四張蓋牌':(group.kongType==='concealed'?'暗槓：':group.length===4?'槓牌：':'')+group.map(tileName).join('、')}
+// Each player has their own tone; the subject is selected from the real hand and table.
+const dialogue={
+ drawMatch:[
+  ['來得正好！','這張有搭檔了。','這手牌越來越順！','好像有戲喔！'],
+  ['剛好可以搭配～','這張來得真巧！','手牌漸漸成形了。','哎呀，這張不錯～'],
+  ['這張有用。','有了新的組合。','牌路漸漸清晰。','時機還不錯。']],
+ drawLoose:[
+  ['唔，還要再想想。','這張有點難安排。','先看看怎麼搭。','再找找機會！'],
+  ['這張先放著看看。','還差一點點呢。','讓我想個辦法～','牌還得再整理。'],
+  ['還需調整。','先觀察牌勢。','暫時沒有搭配。','這手要耐心些。']],
+ discardReady:[
+  ['節奏來了！','感覺越來越近！','這回有點期待。','接下來可有看頭！'],
+  ['好像越來越順了～','接下來要小心囉。','嗯，有點期待呢。','牌型漸漸完整了。'],
+  ['牌路已經明朗。','接下來靜候時機。','局勢逐漸清楚。','好戲快開始了。']],
+ discardHonor:[
+  ['這張字牌先走！','風往哪邊吹呢？','字牌先放出去。','看看有沒有人要！'],
+  ['字牌先跟大家見面。','這張先請出去～','這張字牌讓給你。','換個方向試試。'],
+  ['字牌先捨。','這張暫且放下。','先整理字牌。','留下更有用的牌。']],
+ discardEdge:[
+  ['邊邊先打出去！','這張邊牌先走。','換個機會吧！','這張先交給你。'],
+  ['邊牌先放一放～','這張先讓出來。','從邊邊開始整理。','這張暫時用不上。'],
+  ['先捨這張邊牌。','邊張暫且放下。','調整一下牌路。','先把邊張送走。']],
+ discardGeneral:[
+  ['這張先出去！','整理一下牌型。','試試這一步！','希望下一張更好。','我來出這張！'],
+  ['我想想，先打這張。','換個方式試試～','這張先放到牌河。','再等等好牌吧。','慢慢整理，不著急。'],
+  ['這一步先如此。','先調整手牌。','此牌暫無用處。','一步一步來。','再觀察下一巡。']],
+ discardLate:[
+  ['牌快摸完了！','時間不多，加把勁！','最後幾張很關鍵！','這局越來越緊張！'],
+  ['牌牆不多了呢。','剩下的牌要珍惜。','最後機會要來了～','有點緊張起來了。'],
+  ['牌牆將盡，謹慎。','尾局更要沉住氣。','所剩不多了。','最後幾巡見分曉。']],
+ claim:[
+  ['碰！機會來了！','碰！這手有進展。','碰！接得漂亮！','碰！繼續努力。'],
+  ['碰！剛好等到～','這張我碰，謝謝！','碰！順利多了。','碰！真是好時機。'],
+  ['碰，正合我意。','這張碰了。','碰，牌型更完整。','碰，時機剛好。']],
+ kong:[
+  ['槓！再補一張！','槓牌！好機會！','這手牌有看頭了！'],
+  ['槓牌囉，補一張～','這張我槓！','來看看補到什麼。'],
+  ['槓，補牌。','這手可以槓。','槓後再觀察牌勢。']],
+ win:[
+  ['胡啦！承讓！','哈哈，這局我收下！','等到好牌，胡了！'],
+  ['胡牌囉！好開心～','終於等到了，胡！','這局運氣真好！'],
+  ['好牌，胡了。','承讓，這局拿下。','時機到了，胡。']],
+ lose:[
+  ['打得漂亮！','哇，被你搶先了！','好牌！再來一局。'],
+  ['哇，你贏了！','恭喜，真是好牌！','下一局我會加油～'],
+  ['精彩的一局。','好牌，佩服。','這局承讓了。']]
+};
+function handReady(p){
+ const h=state.hands[p], m=state.melds[p].length;if(h.length!==16-3*m)return false;
+ const seen=Array(34).fill(0);h.forEach(t=>seen[t]++);state.river.forEach(x=>seen[x.t]++);state.melds.forEach((groups,owner)=>groups.forEach(group=>{if(group.kongType!=='concealed'||owner===p)group.forEach(t=>seen[t]++)}));
+ return seen.some((n,t)=>n<4&&canWin([...h,t],m));
+}
+function drawnConnects(p,t){const h=state.hands[p].slice(),i=h.indexOf(t);if(i<0)return false;h.splice(i,1);return h.includes(t)||(t<27&&h.some(x=>x<27&&Math.floor(x/9)===Math.floor(t/9)&&Math.abs(x-t)<=2));}
+function dialogueCategory(p,kind,ctx={}){
+ if(kind==='draw')return drawnConnects(p,ctx.tile)?'drawMatch':'drawLoose';
+ if(kind==='discard'){if(handReady(p))return 'discardReady';if(state.wall.length<=12)return 'discardLate';if(ctx.tile>=27)return 'discardHonor';if(ctx.tile<27&&(ctx.tile%9===0||ctx.tile%9===8))return 'discardEdge';return 'discardGeneral';}
+ return kind;
+}
+function characterAt(p){return CHARACTERS[state.lineup[p-1]]}
+function avatarMarkup(character,mood='idle',extra=''){return `<div class="character-avatar mood-${mood} ${extra}" style="--portrait-image:url('${character.img}');--portrait-row:${character.row}%" role="img" aria-label="${character.name}，${mood==='think'?'思考中':mood==='happy'?'開心':'微笑'}"><span class="character-head" aria-hidden="true"></span></div>`}
+function reaction(p,mood,kind,duration=2600,ctx={}){if(!state||p<1||p>3)return;let r=state.reactions[p],token=++r.token,e=epoch,character=characterAt(p);let key=dialogueCategory(p,kind,ctx),base=dialogue[key]?.[character.voice]||[],own=character.lines[key]||[],pool=[...base,...own,...own],recent=r.recent||[],options=pool.filter(line=>!recent.includes(line));if(!options.length)options=pool.filter(line=>line!==recent[recent.length-1]);if(!options.length)options=pool;let line=options.length?options[Math.floor(Math.random()*options.length)]:'';if(line){recent.push(line);if(recent.length>3)recent.shift();r.recent=recent}r.mood=mood;r.speech=line;if(duration)setTimeout(()=>{if(epoch!==e||!state||state.over||state.reactions[p].token!==token)return;state.reactions[p].mood='idle';state.reactions[p].speech='';opponent(p)},duration)}
+function opponent(p){
+ let el=$('#op'+p),r=state.reactions[p],character=characterAt(p),groups=state.melds[p];
+ el.innerHTML=`${avatarMarkup(character,r.mood)}<div class="op-info"><div class="op-name">${character.name}<small>${winds[p]}位 · 手牌 ${state.hands[p].length} 張</small></div>${r.speech?`<div class="character-speech">${r.speech}</div>`:''}</div>`;
+ if(groups.length){
+  let box=document.createElement('div');box.className='op-melds';box.setAttribute('aria-label',character.name+'的明牌');
+  let label=document.createElement('span');label.className='op-meld-label';label.textContent='明牌';box.append(label);
+  let rail=document.createElement('div');rail.className='op-meld-rail';rail.setAttribute('role','group');rail.setAttribute('aria-label',character.name+'的明牌');
+  groups.forEach(group=>{let meld=document.createElement('span'),hidden=group.kongType==='concealed';meld.className='op-meld';meld.setAttribute('aria-label',meldLabel(group,hidden));group.forEach(t=>meld.append(hidden?kongBack():tile(t,true)));rail.append(meld)});box.append(rail);el.append(box);
+ }
+}
+
+// Expand only when the full-size characters and wrapped sets actually need room.
+let tableLayoutFrame=0;
+function queueTableLayout(){
+ if(typeof requestAnimationFrame!=='function'||tableLayoutFrame)return;
+ tableLayoutFrame=requestAnimationFrame(()=>{tableLayoutFrame=0;layoutTable()});
+}
+function layoutTable(){
+ const wrap=$('.board-wrap'),board=$('.board'),hand=$('#hand'),zone=$('.player-zone');
+ if(!window.matchMedia('(min-width:981px) and (min-height:600px)').matches){wrap.style.removeProperty('--board-extra');board.style.removeProperty('--north-safe-top');zone.style.removeProperty('--hand-width');zone.style.removeProperty('--status-fixed-width');return}
+ const tiles=hand.children;if(tiles.length){let w=tiles[0].getBoundingClientRect().width,gap=parseFloat(getComputedStyle(hand).columnGap)||0;zone.style.setProperty('--hand-width',Math.ceil(w*tiles.length+gap*Math.max(0,tiles.length-1))+'px');zone.style.setProperty('--status-fixed-width',Math.ceil(w*16+gap*15)+'px')}
+ const north=$('.north .op-melds'),boardRect=board.getBoundingClientRect(),safeTop=north?Math.ceil(north.getBoundingClientRect().bottom-boardRect.top+8):0;
+ if(board.style.getPropertyValue('--north-safe-top')!==safeTop+'px')board.style.setProperty('--north-safe-top',safeTop+'px');
+ const extra=parseFloat(wrap.style.getPropertyValue('--board-extra'))||0;
+ const obstacles=['.west','.east','.center'].map(s=>$(s)).filter(Boolean);
+ const targets=['.board-foot','.status-bar','#melds','.hand-scroll','#actions'].map(s=>$(s)).filter(Boolean);
+ let needed=0;
+ for(const obstacle of obstacles){const a=obstacle.getBoundingClientRect();if(!a.width||!a.height)continue;for(const target of targets){const b=target.getBoundingClientRect();if(!b.width||!b.height||a.right<=b.left||b.right<=a.left)continue;needed=Math.max(needed,extra+a.bottom+8-b.top)}}
+ needed=Math.max(0,Math.ceil(needed));if(Math.abs(needed-extra)>1)wrap.style.setProperty('--board-extra',needed+'px');
+}
+if(typeof ResizeObserver==='function'){
+ const tableObserver=new ResizeObserver(queueTableLayout);
+ ['.board-wrap','.north','.west','.east','.center','.player-zone'].forEach(s=>{let el=$(s);if(el)tableObserver.observe(el)});
+}
+if(typeof window.addEventListener==='function')window.addEventListener('resize',queueTableLayout);
+
+function render(){if(!state)return;queueTableLayout();for(let p=1;p<4;p++)opponent(p);$('#wall').textContent=state.wall.length;$('#status').textContent=state.message;let h=$('#hand');h.innerHTML='';state.hands[0].forEach((t,i)=>h.append(tile(t,false,i)));let d=$('#discards'),oldTop=d.scrollTop,atBottom=d.scrollHeight-d.clientHeight-oldTop<5;d.innerHTML='';state.river.forEach(x=>{let el=tile(x.t,true);el.title=names[x.p]+'打出 '+tileName(x.t);d.append(el)});d.scrollTop=atBottom?d.scrollHeight:oldTop;$('#riverCount').textContent=state.river.length+' 張';d.setAttribute('aria-label','牌河，共 '+state.river.length+' 張，可上下捲動查看');$('#riverControls').hidden=d.scrollHeight<=d.clientHeight+1;let m=$('#melds');m.innerHTML='';state.melds[0].forEach(group=>{let box=document.createElement('div');box.className='meld';box.setAttribute('aria-label',meldLabel(group));group.forEach(t=>box.append(tile(t,true)));m.append(box)});let a=$('#actions');a.innerHTML='';if(state.over)return;if(state.phase==='turn'&&state.turn===0){if(canWin(state.hands[0],state.melds[0].length))addAction('自摸！',()=>end(0,'自摸'));kongOptions(0).forEach(o=>addAction((o.type==='concealed'?'暗槓 ':'加槓 ')+tileName(o.t),()=>ownKong(0,o)));if(selected>=0)addAction('打出 '+tileName(state.hands[0][selected]),()=>discard(0,selected),true)}if(state.phase==='claim'){let x=state.pending;if(x.win)addAction('胡牌！',()=>end(0,'胡牌'));if(x.kong)addAction('槓 '+tileName(x.t),()=>claim(0,[x.t,x.t,x.t,x.t],x.t));if(x.pong)addAction('碰',()=>claim(0,[x.t,x.t,x.t],x.t));x.chis.forEach(g=>addAction('吃 '+g.map(tileName).join('・'),()=>claim(0,g,x.t)));addAction('過',pass,true)}}
+function addAction(label,fn,secondary=false){let b=document.createElement('button');b.className='action'+(secondary?' secondary':'');b.textContent=label;b.onclick=fn;$('#actions').append(b)}
+function selectTile(i){if(!state||state.over||state.turn!==0||state.phase!=='turn')return;if(selected===i){discard(0,i);return}selected=i;fx('draw');render()}
+function after(ms,fn){let e=epoch;function run(){if(e!==epoch||!state||state.over)return;if(gamePaused){setTimeout(run,200);return}fn()}setTimeout(run,ms)}
+function discard(p,idx){if(state.over||state.phase!=='turn'||state.turn!==p)return;let t=state.hands[p].splice(idx,1)[0];selected=-1;state.river.push({p,t});state.phase='resolve';state.message=names[p]+'打出 '+tileName(t);if(p!==0)reaction(p,'idle','discard',2600,{tile:t});fx('tile');render();after(400,()=>resolve(p,t))}
+function resolve(p,t,skipHuman=false){if(p!==0&&!skipHuman){let h=state.hands[0],win=canWin([...h,t],state.melds[0].length),pong=h.filter(x=>x===t).length>=2,kong=h.filter(x=>x===t).length>=3&&state.wall.length>0,chis=p===3?chiOptions(h,t):[],otherWinner=-1;for(let k=1;k<4;k++){let q=(p+k)%4;if(q!==0&&canWin([...state.hands[q],t],state.melds[q].length)){otherWinner=q;break}}if(otherWinner>=0&&!win){end(otherWinner,'胡牌');return}if(otherWinner>=0&&win){pong=false;kong=false;chis=[]}if(win||pong||kong||chis.length){state.phase='claim';state.pending={p,t,win,pong,kong,chis};state.message=names[p]+'打出 '+tileName(t)+'，請選擇';render();return}}
+for(let k=1;k<4;k++){let q=(p+k)%4;if(q!==0&&canWin([...state.hands[q],t],state.melds[q].length)){end(q,'胡牌');return}}
+for(let k=1;k<4;k++){let q=(p+k)%4;if(q!==0&&state.hands[q].filter(x=>x===t).length>=2&&Math.random()<characterAt(q).pong){let count=state.hands[q].filter(x=>x===t).length;claim(q,count>=3&&state.wall.length?[t,t,t,t]:[t,t,t],t);return}}
+next((p+1)%4)}
+function pass(){let {p,t}=state.pending;state.phase='resolve';state.pending=null;resolve(p,t,true)}
+function claim(p,group,t){
+ let isKong=group.length===4,h=state.hands[p],remove=group.slice();
+ if(isKong&&!state.wall.length)return;
+ remove.splice(remove.indexOf(t),1);remove.forEach(x=>h.splice(h.indexOf(x),1));state.river.pop();
+ if(isKong)group.kongType='exposed';state.melds[p].push(group);state.turn=p;state.phase='turn';state.pending=null;selected=-1;
+ if(isKong){if(p!==0)reaction(p,'happy','kong',2800);fx('claim');replacementDraw(p,'明槓');return}
+ state.message=names[p]+(new Set(group).size===1?' 碰牌':' 吃牌')+'，請出牌';if(p!==0)reaction(p,'happy','claim',2800);fx('claim');render();if(p!==0)after(1400,()=>aiDiscard(p))
+}
+function ownKong(p,option){
+ if(!state||state.over||state.phase!=='turn'||state.turn!==p||!state.wall.length)return;
+ let valid=kongOptions(p).find(o=>o.type===option.type&&o.t===option.t&&o.index===option.index);if(!valid)return;
+ let h=state.hands[p];if(option.type==='concealed'){for(let n=0;n<4;n++)h.splice(h.indexOf(option.t),1);let g=[option.t,option.t,option.t,option.t];g.kongType='concealed';state.melds[p].push(g)}
+ else{h.splice(h.indexOf(option.t),1);let group=state.melds[p][option.index];group.push(option.t);group.kongType='added'}
+ selected=-1;if(p!==0)reaction(p,'happy','kong',2800);fx('claim');replacementDraw(p,option.type==='concealed'?'暗槓':'加槓');
+}
+function replacementDraw(p,kind){
+ let drawn=state.wall.shift();state.hands[p].push(drawn);state.hands[p].sort((a,b)=>a-b);state.message=names[p]+' '+kind+'，補了一張牌'+(p===0?(canWin(state.hands[p],state.melds[p].length)?'，可自摸或出牌':'，請出牌'):'');fx('draw');render();
+ if(p!==0)after(1000,()=>aiTurn(p));
+}
+function aiTurn(p){
+ if(!state||state.over||state.phase!=='turn'||state.turn!==p)return;
+ if(canWin(state.hands[p],state.melds[p].length)){end(p,'自摸');return}
+ let choices=kongOptions(p);if(choices.length&&Math.random()<characterAt(p).pong){ownKong(p,choices[0]);return}aiDiscard(p);
+}
+function next(p){if(!state.wall.length){end(-1,'流局');return}state.turn=p;state.phase='turn';let h=state.hands[p],drawn=state.wall.pop();h.push(drawn);h.sort((a,b)=>a-b);state.message=p===0?'你的回合，請選牌打出':names[p]+'正在思考…';if(p!==0)reaction(p,'think','draw',2600,{tile:drawn});fx('draw');render();if(p!==0)after(900,()=>aiTurn(p))}
+function aiDiscard(p){
+ const h=state.hands[p],c=characterAt(p),visible=Array(34).fill(0),suits=[0,0,0];
+ state.river.forEach(x=>visible[x.t]++);state.melds.forEach((groups,owner)=>groups.forEach(group=>{if(group.kongType!=='concealed'||owner===p)group.forEach(t=>visible[t]++)}));
+ h.forEach(t=>{if(t<27)suits[Math.floor(t/9)]++});const dominant=suits.indexOf(Math.max(...suits));
+ const dangerPhase=state.wall.length<24?1:.45;
+ let scored=h.map((t,i)=>{let count=h.filter(x=>x===t).length,score=(count-1)*c.pair;
+  if(t<27){for(let d of [-2,-1,1,2]){let n=t+d;if(n>=0&&n<27&&Math.floor(n/9)===Math.floor(t/9)&&h.includes(n))score+=Math.abs(d)===1?c.adj:c.gap}if(t%9===0||t%9===8)score+=c.edge;if(Math.floor(t/9)===dominant)score+=c.suit}
+  else score+=c.honor;
+  score-=visible[t]*c.safe*dangerPhase;return {i,score:score+Math.random()*(c.noise||.3)}
+ });scored.sort((a,b)=>a.score-b.score);discard(p,scored[0].i)
+}
+function end(p,type){state.over=true;state.phase='over';state.message=type;if(p>0)reaction(p,'happy','win',0);else if(p===0)for(let i=1;i<=3;i++)reaction(i,'think','lose',0);fx('win');render();const title=p<0?'這一局，平手收場':p===0?'好牌！你贏了！':names[p]+' 胡牌了';const desc=p<0?'牌牆已摸完，這局以流局結束。':p===0?'漂亮的一手，今天的牌運正好。':'這次讓牌友搶先一步，再來一局吧。';$('#overlay').innerHTML=`<div class="modal">${p>0?avatarMarkup(characterAt(p),'happy','winner-avatar'):'<div class="modal-ornament">✦</div>'}<span class="eyebrow">${type==='自摸'?'SELF DRAW':'GAME OVER'}</span><h2>${title}</h2><p>${desc}<br>結束方式：${type}</p><div class="intro-badges"><span>剩餘 ${state.wall.length} 張</span><span>輕鬆對局</span></div><button class="primary" id="again">和原班牌友再玩一局 ✦</button><button class="text-btn" id="againChoose">更換牌友</button></div>`;$('#overlay').classList.remove('hidden');$('#again').onclick=start;$('#againChoose').onclick=()=>showRoster()}
+function help(){let wasHidden=$('#overlay').classList.contains('hidden');$('#overlay').innerHTML=`<div class="modal"><div class="modal-ornament">✦</div><span class="eyebrow">HOW TO PLAY</span><h2>入座前的小提醒</h2><ul class="rule-list"><li>採台式 16 張手牌，每次摸牌後打出一張。</li><li>完成 5 組順子或刻子，加上一對將牌即可胡牌；可自摸或胡別人打出的牌。</li><li>上家打出的牌可吃；其他玩家打出的牌，可在符合條件時碰、槓或胡。</li><li>手中有三張相同牌，別人打出第四張時可明槓；摸到四張相同牌可暗槓；碰過後摸到第四張可加槓。槓後從牌牆另一端補一張牌，再決定是否出牌或自摸。</li><li>點選手牌後再點一次，或點「打出」按鈕；電腦版可按 Enter 出牌。</li><li>休閒簡化版：不含花牌、搶槓胡、台數與金錢計分；電腦不會吃牌。牌牆無牌可補時不可槓。</li><li>手機直式手牌會自動分列顯示。音樂與音效可於上方分別開關。</li></ul><button class="primary" id="closeHelp">${wasHidden?'回到牌桌':'開始遊戲'}</button></div>`;$('#overlay').classList.remove('hidden');$('#closeHelp').onclick=()=>{if(wasHidden)$('#overlay').classList.add('hidden');else{initAudio();showRoster()}}}
+function showRoster(){
+ let draft=chosenCharacters.slice(),hadActive=!!state&&!state.over;if(hadActive)gamePaused=true;
+ function draw(){let prior=$('#rosterGrid')?.scrollTop||0;$('#overlay').innerHTML=`<div class="modal roster-modal"><div class="roster-header"><span class="eyebrow">MEET YOUR OPPONENTS</span><h2>挑選你的牌友</h2><p>選擇 3 位牌友依序入座；額滿時點新角色可替換北位。</p><div class="roster-summary"><span>已選 <b>${draft.length}</b> / 3 位</span><button class="roster-random" id="randomRoster">✦ 隨機挑選</button></div></div><div class="roster-grid" id="rosterGrid">${CHARACTERS.map((c,i)=>{let seat=draft.indexOf(i);return `<button class="roster-card ${seat>=0?'is-selected':''}" data-roster="${i}" aria-pressed="${seat>=0}">${avatarMarkup(c,'idle','roster-avatar')}<span class="roster-card-copy"><strong>${c.name}</strong><span class="roster-tag">${c.tag}</span><small>${c.desc}</small></span>${seat>=0?`<span class="roster-seat">${['南','西','北'][seat]}</span>`:''}</button>`}).join('')}</div><div class="roster-footer"><div class="seats-display">${draft.length?draft.map((id,i)=>`${['南','西','北'][i]}：${CHARACTERS[id].name}`).join('　'):'請選擇三位牌友'}</div><button id="confirmRoster" class="primary" ${draft.length!==3?'disabled':''}>開始對局 ✦</button>${hadActive?'<button id="cancelRoster" class="text-btn">返回目前牌局</button>':''}</div></div>`;$('#overlay').classList.remove('hidden');$('#rosterGrid').scrollTop=prior;document.querySelectorAll('[data-roster]').forEach(button=>button.onclick=()=>{let id=Number(button.dataset.roster),i=draft.indexOf(id);if(i>=0)draft.splice(i,1);else if(draft.length<3)draft.push(id);else draft.splice(2,1,id);draw()});$('#randomRoster').onclick=()=>{draft=shuffle(CHARACTERS.map((_,i)=>i)).slice(0,3);draw()};$('#confirmRoster').onclick=()=>{if(draft.length!==3)return;chosenCharacters=draft.slice();initAudio();start()};if(hadActive)$('#cancelRoster').onclick=()=>{gamePaused=false;$('#overlay').classList.add('hidden')}}
+ draw();
+}
+$('#riverUp').onclick=()=>$('#discards').scrollBy({top:-Math.max(45,$('#discards').clientHeight-20),behavior:'smooth'});$('#riverDown').onclick=()=>$('#discards').scrollBy({top:Math.max(45,$('#discards').clientHeight-20),behavior:'smooth'});
+$('#start').onclick=()=>{initAudio();showRoster()};$('#chooseOpponents').onclick=()=>showRoster();$('#introHelp').onclick=help;$('#help').onclick=help;$('#restart').onclick=()=>{initAudio();start()};$('#music').onclick=()=>{musicOn=!musicOn;$('#music').classList.toggle('off',!musicOn);if(musicOn)initAudio();else clearInterval(musicTimer)};$('#sound').onclick=()=>{soundOn=!soundOn;$('#sound').classList.toggle('off',!soundOn);if(soundOn){initAudio();fx('tile')}};document.addEventListener('keydown',e=>{if(e.key==='Enter'&&state&&state.phase==='turn'&&state.turn===0&&selected>=0&&$('#overlay').classList.contains('hidden'))discard(0,selected)});
