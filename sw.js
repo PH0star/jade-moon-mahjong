@@ -1,7 +1,7 @@
 'use strict';
 // Update this version whenever a release changes any cached asset.
 const CACHE_PREFIX = 'jade-moon-mahjong-';
-const CACHE_NAME = CACHE_PREFIX + 'v1.0.2';
+const CACHE_NAME = CACHE_PREFIX + 'v1.0.3';
 const SHELL = [
   './', './style.css', './game.js', './roster.js', './pwa.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',

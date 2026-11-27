@@ -52,7 +52,7 @@ function fx(kind){if(!soundOn||!audio)return;if(kind==='tile'){tone(610,.08,'tri
 function initAudio(){if(!audio){try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}}if(audio.state==='suspended')audio.resume();startMusic()}
 function startMusic(){clearInterval(musicTimer);if(!audio||!musicOn)return;const melody=[392,0,494,587,659,587,494,0,440,0,523,659,587,523,440,0,392,0,494,587,784,659,587,494,440,523,494,440,392,0,0,0];function beat(){if(!musicOn)return;let i=musicBeat++%32;if(melody[i])tone(melody[i],.32,'sine',.012);if(i%4===0)tone([196,164.81,174.61,146.83][Math.floor(i/8)],.8,'sine',.014);if(i%8===2)tone([293.66,329.63,349.23,293.66][Math.floor(i/8)],.65,'triangle',.007)}beat();musicTimer=setInterval(beat,300)}
 function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function start(){epoch++;selected=-1;gamePaused=false;for(let p=1;p<=3;p++)names[p]=CHARACTERS[chosenCharacters[p-1]].name;state={lineup:chosenCharacters.slice(),wall:shuffle(Array.from({length:136},(_,i)=>i%34)),hands:[[],[],[],[]],melds:[[],[],[],[]],river:[],turn:0,phase:'turn',message:'你的回合，請選牌打出',lastDrawnIndex:-1,pending:null,over:false,reactions:[null,...Array.from({length:3},()=>({mood:'idle',speech:'',token:0}))]};for(let j=0;j<16;j++)for(let p=0;p<4;p++)state.hands[p].push(state.wall.pop());const firstDraw=state.wall.pop();state.hands[0].push(firstDraw);state.hands.forEach(h=>h.sort((a,b)=>a-b));state.lastDrawnIndex=state.hands[0].lastIndexOf(firstDraw);$('#overlay').classList.add('hidden');render()}
+function start(){epoch++;selected=-1;gamePaused=false;for(let p=1;p<=3;p++)names[p]=CHARACTERS[chosenCharacters[p-1]].name;state={lineup:chosenCharacters.slice(),wall:shuffle(Array.from({length:136},(_,i)=>i%34)),hands:[[],[],[],[]],melds:[[],[],[],[]],river:[],turn:0,phase:'turn',message:'你的回合，請選牌打出',lastDrawnIndex:-1,pending:null,over:false,reactions:[null,...Array.from({length:3},()=>({mood:'idle',speech:'',token:0}))]};for(let j=0;j<16;j++)for(let p=0;p<4;p++)state.hands[p].push(state.wall.pop());const firstDraw=state.wall.pop();state.hands[0].push(firstDraw);state.hands.forEach(h=>h.sort((a,b)=>a-b));state.lastDrawnIndex=state.hands[0].lastIndexOf(firstDraw);state.lastDraw={player:0,tile:firstDraw};$('#overlay').classList.add('hidden');render()}
 function canWin(hand,meldCount){if(hand.length!==17-3*meldCount)return false;let c=Array(34).fill(0);hand.forEach(t=>c[t]++);function sets(){let i=c.findIndex(x=>x>0);if(i<0)return true;if(c[i]>=3){c[i]-=3;if(sets())return true;c[i]+=3}if(i<27&&i%9<=6&&c[i+1]&&c[i+2]){c[i]--;c[i+1]--;c[i+2]--;if(sets())return true;c[i]++;c[i+1]++;c[i+2]++}return false}for(let i=0;i<34;i++){if(c[i]>=2){c[i]-=2;if(sets())return true;c[i]+=2}}return false}
 function chiOptions(h,t){if(t>=27)return [];let r=[];for(let s=t-2;s<=t;s++){if(s<0||s>=27||Math.floor(s/9)!==Math.floor(t/9)||s%9>6)continue;let group=[s,s+1,s+2],needs=group.filter(x=>x!==t);if(needs.every(x=>h.includes(x)))r.push(group)}return r}
 // Each kong is one meld. Replacement tiles come from the opposite end of the wall.
@@ -188,7 +188,7 @@ function ownKong(p,option){
  selected=-1;if(p!==0)reaction(p,'happy','kong',2800);fx('claim');replacementDraw(p,option.type==='concealed'?'暗槓':'加槓');
 }
 function replacementDraw(p,kind){
- let drawn=state.wall.shift();state.hands[p].push(drawn);state.hands[p].sort((a,b)=>a-b);if(p===0)state.lastDrawnIndex=state.hands[p].lastIndexOf(drawn);state.message=names[p]+' '+kind+'，補了一張牌'+(p===0?(canWin(state.hands[p],state.melds[p].length)?'，可自摸或出牌':'，請出牌'):'');fx('draw');render();
+ let drawn=state.wall.shift();state.lastDraw={player:p,tile:drawn};state.hands[p].push(drawn);state.hands[p].sort((a,b)=>a-b);if(p===0)state.lastDrawnIndex=state.hands[p].lastIndexOf(drawn);state.message=names[p]+' '+kind+'，補了一張牌'+(p===0?(canWin(state.hands[p],state.melds[p].length)?'，可自摸或出牌':'，請出牌'):'');fx('draw');render();
  if(p!==0)after(1000,()=>aiTurn(p));
 }
 function aiTurn(p){
@@ -196,7 +196,7 @@ function aiTurn(p){
  if(canWin(state.hands[p],state.melds[p].length)){end(p,'自摸');return}
  let choices=kongOptions(p);if(choices.length&&Math.random()<characterAt(p).pong){ownKong(p,choices[0]);return}aiDiscard(p);
 }
-function next(p){if(!state.wall.length){end(-1,'流局');return}state.turn=p;state.phase='turn';let h=state.hands[p],drawn=state.wall.pop();h.push(drawn);h.sort((a,b)=>a-b);if(p===0)state.lastDrawnIndex=h.lastIndexOf(drawn);state.message=p===0?'你的回合，請選牌打出':names[p]+'正在思考…';if(p!==0)reaction(p,'think','draw',2600,{tile:drawn});fx('draw');render();if(p!==0)after(900,()=>aiTurn(p))}
+function next(p){if(!state.wall.length){end(-1,'流局');return}state.turn=p;state.phase='turn';let h=state.hands[p],drawn=state.wall.pop();state.lastDraw={player:p,tile:drawn};h.push(drawn);h.sort((a,b)=>a-b);if(p===0)state.lastDrawnIndex=h.lastIndexOf(drawn);state.message=p===0?'你的回合，請選牌打出':names[p]+'正在思考…';if(p!==0)reaction(p,'think','draw',2600,{tile:drawn});fx('draw');render();if(p!==0)after(900,()=>aiTurn(p))}
 function aiDiscard(p){
  const h=state.hands[p],c=characterAt(p),visible=Array(34).fill(0),suits=[0,0,0];
  state.river.forEach(x=>visible[x.t]++);state.melds.forEach((groups,owner)=>groups.forEach(group=>{if(group.kongType!=='concealed'||owner===p)group.forEach(t=>visible[t]++)}));
@@ -208,7 +208,73 @@ function aiDiscard(p){
   score-=visible[t]*c.safe*dangerPhase;return {i,score:score+Math.random()*(c.noise||.3)}
  });scored.sort((a,b)=>a.score-b.score);discard(p,scored[0].i)
 }
-function end(p,type){state.over=true;state.phase='over';state.message=type;if(p>0)reaction(p,'happy','win',0);else if(p===0)for(let i=1;i<=3;i++)reaction(i,'think','lose',0);fx('win');render();const title=p<0?'這一局，平手收場':p===0?'好牌！你贏了！':names[p]+' 胡牌了';const desc=p<0?'牌牆已摸完，這局以流局結束。':p===0?'漂亮的一手，今天的牌運正好。':'這次讓牌友搶先一步，再來一局吧。';$('#overlay').innerHTML=`<div class="modal">${p>0?avatarMarkup(characterAt(p),'happy','winner-avatar'):'<div class="modal-ornament">✦</div>'}<span class="eyebrow">${type==='自摸'?'SELF DRAW':'GAME OVER'}</span><h2>${title}</h2><p>${desc}<br>結束方式：${type}</p><div class="intro-badges"><span>剩餘 ${state.wall.length} 張</span><span>輕鬆對局</span></div><button class="primary" id="again">和原班牌友再玩一局 ✦</button><button class="text-btn" id="againChoose">更換牌友</button></div>`;$('#overlay').classList.remove('hidden');$('#again').onclick=start;$('#againChoose').onclick=()=>showRoster()}
+// Return one valid decomposition; a hand can have more than one valid arrangement.
+function winningPattern(hand,meldCount){
+ if(hand.length!==17-3*meldCount)return null;
+ const counts=Array(34).fill(0);hand.forEach(t=>counts[t]++);
+ function findSets(){
+  const t=counts.findIndex(n=>n>0);if(t<0)return [];
+  if(counts[t]>=3){counts[t]-=3;const tail=findSets();counts[t]+=3;if(tail)return [{type:'triplet',tiles:[t,t,t]},...tail]}
+  if(t<27&&t%9<=6&&counts[t+1]&&counts[t+2]){counts[t]--;counts[t+1]--;counts[t+2]--;const tail=findSets();counts[t]++;counts[t+1]++;counts[t+2]++;if(tail)return [{type:'sequence',tiles:[t,t+1,t+2]},...tail]}
+  return null;
+ }
+ for(let t=0;t<34;t++)if(counts[t]>=2){counts[t]-=2;const groups=findSets();counts[t]+=2;if(groups)return {pair:t,groups}}
+ return null;
+}
+function resultMeldType(group){return group.length===4?(group.kongType==='concealed'?'暗槓':group.kongType==='added'?'加槓':'明槓'):new Set(group).size===1?'碰牌':'吃牌'}
+function resultContext(winner,type){
+ const lastDiscard=type==='胡牌'&&state.river.length?state.river[state.river.length-1]:null;
+ const source=lastDiscard&&lastDiscard.p!==winner?lastDiscard:null;
+ const drawn=type==='自摸'&&state.lastDraw?.player===winner?state.lastDraw.tile:null;
+ return {winner,type,source,winningTile:source?source.t:drawn};
+}
+function resultName(player){return player===0?'你':names[player]}
+function resultSeat(player,ctx){
+ const isWinner=ctx.winner===player,isSource=ctx.source?.p===player;
+ const card=document.createElement('section');card.className='result-seat'+(isWinner?' is-winner':'')+(isSource?' is-source':'');
+ card.setAttribute('aria-label',winds[player]+'位 '+resultName(player)+(isWinner?'，贏家':isSource?'，出牌者':''));
+ const head=document.createElement('div');head.className='result-seat-head';
+ const portrait=player===0?'<span class="result-you-avatar">你</span>':avatarMarkup(characterAt(player),isWinner?'happy':'idle','result-avatar');
+ head.innerHTML=`${portrait}<div class="result-person"><strong>${resultName(player)}</strong><span>${winds[player]}位</span></div>${isWinner?'<span class="result-badge winner">贏家</span>':isSource?'<span class="result-badge source">出牌者</span>':''}`;
+ card.append(head);
+ const handLabel=document.createElement('div');handLabel.className='result-line-label';handLabel.textContent='手牌';card.append(handLabel);
+ const hand=document.createElement('div');hand.className='result-tiles';hand.setAttribute('role','group');hand.setAttribute('aria-label',resultName(player)+'的手牌');
+ const tiles=state.hands[player].slice();const drawnIndex=isWinner&&ctx.type==='自摸'&&ctx.winningTile!=null?tiles.lastIndexOf(ctx.winningTile):-1;
+ tiles.forEach((t,i)=>{const el=tile(t,true);el.setAttribute('role','img');el.setAttribute('aria-label',tileName(t)+(i===drawnIndex?'，自摸胡牌':''));if(i===drawnIndex){el.classList.add('result-winning-tile');el.title='自摸：'+tileName(t)}hand.append(el)});
+ if(isWinner&&ctx.source){const el=tile(ctx.source.t,true);el.setAttribute('role','img');el.classList.add('result-winning-tile');el.setAttribute('aria-label','胡牌：'+tileName(ctx.source.t));el.title='胡牌：'+tileName(ctx.source.t);hand.append(el)}
+ if(!tiles.length&&!isWinner){const empty=document.createElement('span');empty.className='result-empty';empty.textContent='無手牌';hand.append(empty)}card.append(hand);
+ if(state.melds[player].length){
+  const label=document.createElement('div');label.className='result-line-label';label.textContent='明牌與槓牌';card.append(label);
+  const groups=document.createElement('div');groups.className='result-melds';
+  state.melds[player].forEach(group=>{const box=document.createElement('div');box.className='result-meld';const tag=document.createElement('span');tag.className='result-meld-type';tag.textContent=resultMeldType(group);box.append(tag);const row=document.createElement('span');row.className='result-meld-tiles';row.setAttribute('role','group');row.setAttribute('aria-label',resultMeldType(group)+'：'+group.map(tileName).join('、'));group.forEach(t=>row.append(tile(t,true)));box.append(row);groups.append(box)});card.append(groups);
+ }
+ return card;
+}
+function resultAnalysis(ctx){
+ const fragments=[];
+ if(ctx.winner<0){fragments.push('牌牆已摸完，本局流局，沒有玩家胡牌。')}
+ else{
+  const hand=state.hands[ctx.winner].slice();if(ctx.source)hand.push(ctx.source.t);
+  const pattern=winningPattern(hand,state.melds[ctx.winner].length);
+  if(pattern){let sequences=pattern.groups.filter(g=>g.type==='sequence').length,triplets=pattern.groups.filter(g=>g.type==='triplet').length,kongs=0;
+   state.melds[ctx.winner].forEach(g=>{if(g.length===4)kongs++;else if(new Set(g).size===1)triplets++;else sequences++});
+   const parts=[];if(sequences)parts.push(sequences+' 組順子');if(triplets)parts.push(triplets+' 組刻子');if(kongs)parts.push(kongs+' 組槓牌');
+   fragments.push('牌型拆解（其中一種）：'+parts.join('、')+'，搭配一對'+tileName(pattern.pair)+'作將。');
+  }else fragments.push('本局已結束，請參考下方牌面。');
+  const melds=state.melds[ctx.winner];fragments.push(melds.length?`${resultName(ctx.winner)}本局亮出 ${melds.length} 組吃、碰或槓牌（含暗槓）。`:`${resultName(ctx.winner)}本局沒有吃、碰或槓牌。`);
+ }
+ fragments.push('牌河現存 '+state.river.length+' 張，牌牆剩餘 '+state.wall.length+' 張。');return fragments;
+}
+function end(p,type){
+ const ctx=resultContext(p,type);state.over=true;state.phase='over';state.message=type;
+ if(p>0)reaction(p,'happy','win',0);else if(p===0)for(let i=1;i<=3;i++)reaction(i,'think','lose',0);fx('win');render();
+ const title=p<0?'這一局，平手收場':p===0?'好牌！你贏了！':names[p]+' 胡牌了';
+ let outcome=ctx.source?`${resultName(p)}胡了${resultName(ctx.source.p)}打出的 ${tileName(ctx.source.t)}`:p<0?'牌牆已摸完，本局流局':type==='自摸'?`${resultName(p)}自摸${ctx.winningTile==null?'':' '+tileName(ctx.winningTile)}，無人出牌`:`${resultName(p)}胡牌`;
+ $('#overlay').innerHTML=`<div class="modal result-modal" role="dialog" aria-modal="true" aria-labelledby="resultTitle" tabindex="-1"><div class="result-header"><span class="eyebrow">ROUND SUMMARY</span><h2 id="resultTitle">${title}</h2><p class="result-outcome">${outcome}</p></div><div class="result-content"><section class="result-analysis"><h3>這局怎麼打？</h3><div id="resultAnalysis"></div></section><div class="result-section-title"><h3>四家牌面</h3><span>包含暗槓，胡牌以金框標示</span></div><div class="result-grid" id="resultGrid"></div></div><div class="result-footer"><button class="primary" id="again">和原班牌友再玩一局 ✦</button><button class="text-btn" id="againChoose">更換牌友</button></div></div>`;
+ const analysis=$('#resultAnalysis');resultAnalysis(ctx).forEach(text=>{const p=document.createElement('p');p.textContent=text;analysis.append(p)});
+ const grid=$('#resultGrid');for(let seat=0;seat<4;seat++)grid.append(resultSeat(seat,ctx));
+ $('#overlay').classList.remove('hidden');$('#again').onclick=start;$('#againChoose').onclick=()=>showRoster();$('.result-modal').focus();
+}
 function help(){let wasHidden=$('#overlay').classList.contains('hidden');$('#overlay').innerHTML=`<div class="modal"><div class="modal-ornament">✦</div><span class="eyebrow">HOW TO PLAY</span><h2>入座前的小提醒</h2><ul class="rule-list"><li>採台式 16 張手牌，每次摸牌後打出一張。</li><li>完成 5 組順子或刻子，加上一對將牌即可胡牌；可自摸或胡別人打出的牌。</li><li>上家打出的牌可吃；其他玩家打出的牌，可在符合條件時碰、槓或胡。</li><li>手中有三張相同牌，別人打出第四張時可明槓；摸到四張相同牌可暗槓；碰過後摸到第四張可加槓。槓後從牌牆另一端補一張牌，再決定是否出牌或自摸。</li><li>點選手牌後再點一次，或點「打出」按鈕；電腦版可按 Enter 出牌。</li><li>休閒簡化版：不含花牌、搶槓胡、台數與金錢計分；電腦不會吃牌。牌牆無牌可補時不可槓。</li><li>手機直式手牌會自動分列顯示。音樂與音效可於上方分別開關。</li></ul><button class="primary" id="closeHelp">${wasHidden?'回到牌桌':'開始遊戲'}</button></div>`;$('#overlay').classList.remove('hidden');$('#closeHelp').onclick=()=>{if(wasHidden)$('#overlay').classList.add('hidden');else{initAudio();showRoster()}}}
 function showRoster(){
  let draft=chosenCharacters.slice(),hadActive=!!state&&!state.over;if(hadActive)gamePaused=true;
