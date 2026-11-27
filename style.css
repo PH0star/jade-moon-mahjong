@@ -305,3 +305,56 @@
  .result-footer .text-btn{flex:none;padding:8px 5px;font-size:14px}
 }
 @media(max-width:360px){.result-tiles .tile.small,.result-meld-tiles .tile.small{width:24px;height:35px}}
+
+/* Larger player tiles, with wrapping instead of a horizontal hand scrollbar. */
+@media (min-width: 701px) {
+ .hand-scroll{overflow:visible}
+ .hand{min-width:0;flex-wrap:wrap;row-gap:16px}
+ .hand .tile{width:63px;height:91.5px}
+}
+@media (min-width: 981px) and (min-height: 600px) {
+ .hand .tile{width:clamp(57px,5.175vw,69px);height:clamp(82.5px,11.7vh,97.5px)}
+ .player-zone:has(.meld){grid-template-columns:min(240px,25%) minmax(0,1fr) 0}
+ .player-zone:has(.meld) .hand-scroll{grid-column:2 / -1}
+}
+@media (min-width: 981px) and (min-height: 600px) and (max-height: 650px) {
+ .hand .tile{height:76.5px}
+}
+@media (max-width: 700px) {
+ .hand,.player-zone .hand:not(:has(.tile:nth-child(6))){grid-template-columns:repeat(6,minmax(0,1fr));max-width:none}
+ .player-zone:has(.meld) .hand,.player-zone:has(.meld) .hand:not(:has(.tile:nth-child(6))){grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-width: 360px) {
+ .hand,.player-zone .hand:not(:has(.tile:nth-child(6))){grid-template-columns:repeat(5,minmax(0,1fr))}
+ .player-zone:has(.meld) .hand,.player-zone:has(.meld) .hand:not(:has(.tile:nth-child(6))){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+/* Keep a complete desktop hand visible; reserve the left column for exposed sets. */
+@media (min-width: 981px) and (min-height: 600px) {
+ .hand .tile{width:min(clamp(57px,5.175vw,69px),calc((100% - 64px) / 17))}
+ .player-zone:has(.meld) .hand .tile{width:min(clamp(57px,5.175vw,69px),calc((100% - 52px) / 14))}
+}
+
+/* Make the most recently drawn hand tile easy to spot. */
+.hand .tile.drawn{
+ outline:3px solid #fa4b38;
+ outline-offset:1px;
+ box-shadow:0 3px 0 #b8ae92,0 0 0 3px #ffb096,0 0 14px 5px #ff493ab3,0 5px 8px #001b1a66;
+ z-index:2;
+}
+.hand .tile.drawn::after{
+ top:-30px;right:2px;width:34px;height:34px;
+ border:2px solid #fff2dc;background:#bd211d;color:#fff;
+ font-size:22px;box-shadow:0 2px 6px #440c0c99,0 0 10px #ff6c51;
+}
+.hand .tile.drawn.selected{
+ outline-color:#fa4b38;
+ box-shadow:0 3px 0 #b8ae92,0 0 0 4px #f5cb63,0 0 16px 6px #ff493ac7,0 6px 12px #001b1a99;
+ z-index:3;
+}
+.hand .tile.drawn:focus-visible{outline:3px solid #ffdc78;outline-offset:4px}
+.player-zone .hand-scroll{padding-top:45px}
+@media(max-width:700px){
+ .hand .tile.drawn::after{width:30px;height:30px;font-size:20px;top:-27px;right:1px}
+ .player-zone .hand-scroll{padding-top:37px}
+ .hand{row-gap:36px}
+}
