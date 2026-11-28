@@ -358,3 +358,31 @@
  .player-zone .hand-scroll{padding-top:37px}
  .hand{row-gap:36px}
 }
+
+/* Older browsers: keep the hand readable without :has() or aspect-ratio. */
+@media (max-width: 980px) {
+ .compat-no-has .status-actions .actions {
+  grid-column:2;grid-row:1;position:static;display:flex;width:100%;min-width:0;max-width:none;
+  min-height:44px;margin:0;padding:0;justify-content:flex-start;align-items:flex-start;align-content:flex-start;gap:5px;
+ }
+ .compat-no-has .player-zone:not(.has-player-meld){grid-template-columns:0 minmax(0,1fr)}
+}
+@media (max-width: 700px) {
+ .compat-no-has .board .player-zone{grid-template-columns:minmax(0,120px) minmax(0,1fr)}
+ .compat-no-has .board .player-zone:not(.has-player-meld){grid-template-columns:0 minmax(0,1fr)}
+ .compat-no-has #hand{grid-template-columns:repeat(6,minmax(0,1fr));max-width:none}
+ .compat-no-has .player-zone.has-player-meld #hand{grid-template-columns:repeat(4,minmax(0,1fr));max-width:none}
+ .compat-no-aspect .hand .tile,.compat-no-has .hand .tile{width:100%;height:auto;aspect-ratio:auto;position:relative;padding:0}
+ .compat-no-aspect .hand .tile::before,.compat-no-has .hand .tile::before{content:'';display:block;flex:none;width:1px;padding-top:145.238%}
+ .compat-no-aspect .hand .tile .tile-art,.compat-no-has .hand .tile .tile-art{position:absolute;left:2%;top:2%;width:96%;height:96%}
+}
+@media (max-width: 360px) {
+ .compat-no-has #hand{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .compat-no-has .player-zone.has-player-meld #hand{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (min-width: 981px) and (min-height: 600px) {
+ .compat-no-has .player-zone.has-player-meld{grid-template-columns:240px minmax(0,1fr) 0}
+ .compat-no-has .player-zone.has-player-meld .hand-scroll{grid-column:2 / -1}
+ .compat-no-has .player-zone.has-player-meld .hand .tile{width:min(clamp(57px,5.175vw,69px),calc((100% - 52px) / 14))}
+ .compat-no-has .status-actions .actions{position:static;transform:none;display:flex;flex:0 1 auto;width:100%;min-width:0;max-width:none;min-height:40px;padding:0;justify-content:flex-start;align-items:center;gap:6px}
+}
